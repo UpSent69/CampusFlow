@@ -45,10 +45,11 @@ type eventSpec struct {
 }
 
 type registrationSpec struct {
-	eventID   string
-	studentID string
-	attended  bool
-	createdAt time.Time
+	eventID      string
+	studentID    string
+	attended     bool
+	createdAt    time.Time
+	qrAttendedAt *time.Time
 }
 
 // Seed installs a small, repeatable dataset for a local development instance.
@@ -129,13 +130,16 @@ func Seed(ctx context.Context, pool *pgxpool.Pool, hasher auth.PasswordHasher, n
 		}
 	}
 
+	certificateSamples := certificateEvents(now)
 	events := append(buildEvents(now), catalogEvents(now)...)
+	events = append(events, certificateSamples[:]...)
 	for _, item := range events {
 		if err := insertEvent(ctx, tx, organizerID, item); err != nil {
 			return err
 		}
 	}
 
+	qrCheckIn := certificateSamples[0].startsAt.Add(15 * time.Minute)
 	registrations := []registrationSpec{
 		{eventID: events[0].id, studentID: studentIDs[0], createdAt: now.Add(-24 * time.Hour)},
 		{eventID: events[0].id, studentID: studentIDs[1], createdAt: now.Add(-20 * time.Hour)},
@@ -147,12 +151,14 @@ func Seed(ctx context.Context, pool *pgxpool.Pool, hasher auth.PasswordHasher, n
 		{eventID: events[8].id, studentID: studentIDs[3], createdAt: events[8].startsAt.Add(-24 * time.Hour)},
 		{eventID: events[9].id, studentID: studentIDs[0], attended: true, createdAt: events[9].startsAt.Add(-48 * time.Hour)},
 		{eventID: events[9].id, studentID: studentIDs[2], attended: true, createdAt: events[9].startsAt.Add(-36 * time.Hour)},
+		{eventID: certificateSamples[0].id, studentID: studentIDs[0], attended: true, createdAt: certificateSamples[0].startsAt.Add(-24 * time.Hour), qrAttendedAt: &qrCheckIn},
+		{eventID: certificateSamples[1].id, studentID: studentIDs[0], createdAt: certificateSamples[1].startsAt.Add(-24 * time.Hour)},
 	}
 	for _, item := range registrations {
 		if _, err := tx.Exec(ctx,
-			"INSERT INTO registrations (event_id,student_id,status,attended,created_at,updated_at) "+
-				"VALUES ($1,$2,'active',$3,$4,$4) ON CONFLICT DO NOTHING",
-			item.eventID, item.studentID, item.attended, item.createdAt,
+			"INSERT INTO registrations (event_id,student_id,status,attended,created_at,updated_at,qr_attended_at) "+
+				"VALUES ($1,$2,'active',$3,$4,COALESCE($5::timestamptz,$4::timestamptz),$5) ON CONFLICT DO NOTHING",
+			item.eventID, item.studentID, item.attended, item.createdAt, item.qrAttendedAt,
 		); err != nil {
 			return fmt.Errorf("seed demo event registration: %w", err)
 		}

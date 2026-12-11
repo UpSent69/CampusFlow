@@ -127,12 +127,20 @@ jobs:
   docker-compose:
     name: Docker Compose integration
     runs-on: ubuntu-latest
+    env:
+      COMPOSE_FILE: docker-compose.yml:docker-compose.ci.yml
     steps:
       - name: Checkout
         uses: actions/checkout@v4
       - name: Prepare local environment
         run: cp .env.example .env
-      - name: Validate Compose configuration
+      - name: Validate production Compose configuration
+        run: docker compose -f docker-compose.yml config --quiet
+      - name: Ensure stale cloud model settings cannot override local Qwen
+        run: |
+          QWEN_MODEL=qwen-plus LOCAL_QWEN_MODEL=qwen2.5:1.5b docker compose -f docker-compose.yml config --format json \
+            | jq -e '.services.backend.environment.QWEN_MODEL == "qwen2.5:1.5b" and .services["qwen-model-init"].command == ["pull", "qwen2.5:1.5b"]'
+      - name: Validate CI Compose override
         run: docker compose config --quiet
       - name: Build and start full stack
         run: docker compose up --build --detach

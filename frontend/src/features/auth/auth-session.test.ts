@@ -151,6 +151,72 @@ describe('login, registration and logout API integration', () => {
     });
   });
 
+  it('treats an expired server session as an already completed logout', async () => {
+    const unauthorized = () => new ApiError(401, {
+      code: 'unauthorized',
+      message: 'Authentication is required.',
+    });
+    const { requester, calls } = createRequester(async (path) => {
+      if (path === '/auth/login') return { data: { user: student } };
+      if (path === '/auth/csrf') return { data: { csrfToken: 'csrf-active' } };
+      if (path === '/auth/logout' || path === '/auth/me') throw unauthorized();
+      throw new Error(`Unexpected endpoint: ${path}`);
+    });
+    const client = createAuthSessionClient(requester);
+
+    await client.login('student@example.edu', 'correct-horse-123');
+    await expect(client.logout()).resolves.toBeUndefined();
+    await expect(client.initialize()).resolves.toEqual({
+      user: null,
+      csrfToken: null,
+      error: null,
+    });
+    expect(calls.filter((call) => call.path === '/auth/logout')).toHaveLength(1);
+  });
+
+  it('completes logout when the session is already unavailable during CSRF retrieval', async () => {
+    const { requester, calls } = createRequester(async (path) => {
+      if (path === '/auth/csrf') {
+        throw new ApiError(401, { code: 'unauthorized', message: 'Authentication is required.' });
+      }
+      throw new Error(`Unexpected endpoint: ${path}`);
+    });
+    const client = createAuthSessionClient(requester);
+
+    await expect(client.logout()).resolves.toBeUndefined();
+    expect(calls.map((call) => call.path)).toEqual(['/auth/csrf']);
+  });
+
+  it('refreshes a rejected CSRF token and retries logout once', async () => {
+    let logoutCalls = 0;
+    let csrfCalls = 0;
+    const { requester, calls } = createRequester(async (path) => {
+      if (path === '/auth/login') return { data: { user: student } };
+      if (path === '/auth/csrf') {
+        csrfCalls += 1;
+        return { data: { csrfToken: csrfCalls === 1 ? 'csrf-initial' : 'csrf-refreshed' } };
+      }
+      if (path === '/auth/logout') {
+        logoutCalls += 1;
+        if (logoutCalls === 1) {
+          throw new ApiError(403, { code: 'csrf_failed', message: 'CSRF token is missing or invalid.' });
+        }
+        return undefined;
+      }
+      throw new Error(`Unexpected endpoint: ${path}`);
+    });
+    const client = createAuthSessionClient(requester);
+
+    await client.login('student@example.edu', 'correct-horse-123');
+    await expect(client.logout('csrf-stale')).resolves.toBeUndefined();
+
+    const logoutCallsWithTokens = calls
+      .filter((call) => call.path === '/auth/logout')
+      .map((call) => call.options?.csrfToken);
+    expect(logoutCallsWithTokens).toEqual(['csrf-stale', 'csrf-refreshed']);
+    expect(csrfCalls).toBe(2);
+  });
+
   it('does not clear local session state when logout fails', async () => {
     let logoutShouldFail = true;
     const { requester, calls } = createRequester(async (path) => {

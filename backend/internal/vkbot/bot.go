@@ -18,6 +18,7 @@ import (
 
 	"github.com/Quantum103/Hacss/backend/internal/config"
 	"github.com/Quantum103/Hacss/backend/internal/events"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const pageSize = 4 // VK inline keyboards allow six rows, including pagination and navigation.
@@ -32,16 +33,21 @@ type Bot struct {
 	transport *transport
 	logger    *slog.Logger
 	publicURL string
+	pool      *pgxpool.Pool
 }
 
-func New(cfg config.VKConfig, catalog Catalog, logger *slog.Logger) *Bot {
-	return &Bot{
+func New(cfg config.VKConfig, catalog Catalog, logger *slog.Logger, pools ...*pgxpool.Pool) *Bot {
+	bot := &Bot{
 		catalog: catalog, logger: logger, publicURL: cfg.PublicURL,
 		transport: &transport{token: cfg.Token, groupID: cfg.GroupID, endpoint: "https://api.vk.com/method/",
 			client: &http.Client{Timeout: 35 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error {
 				return http.ErrUseLastResponse
 			}}},
 	}
+	if len(pools) > 0 {
+		bot.pool = pools[0]
+	}
+	return bot
 }
 
 type command struct {
@@ -160,7 +166,16 @@ func (b *Bot) handle(ctx context.Context, update update) error {
 	if update.Type != "message_new" || message.FromID <= 0 || message.PeerID != message.FromID || message.Out != 0 {
 		return nil
 	}
-	text, buttons := b.reply(ctx, message)
+	text, handled := b.confirmVKAccountMessage(ctx, message)
+	var buttons [][]button
+	if !handled {
+		text, buttons = b.reply(ctx, message)
+	} else {
+		buttons = [][]button{{
+			newButton("Ближайшие", command{Action: "list"}),
+			newButton("Прошедшие", command{Action: "list", Scope: "past"}),
+		}}
+	}
 	keyboard, err := json.Marshal(struct {
 		Inline  bool       `json:"inline"`
 		Buttons [][]button `json:"buttons"`

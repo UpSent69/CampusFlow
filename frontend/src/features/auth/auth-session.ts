@@ -44,6 +44,10 @@ function isUnauthorized(error: unknown): boolean {
   return error instanceof ApiError && error.status === 401;
 }
 
+function isCSRFRejected(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 403 && error.code === 'csrf_failed';
+}
+
 function readUser(data: { user?: User } | undefined): User {
   if (!data?.user || !data.user.id || !data.user.role) {
     throw new ApiError(502, {
@@ -195,14 +199,43 @@ export function createAuthSessionClient(request: AuthRequester = defaultRequeste
     },
 
     async logout(token?: string): Promise<void> {
-      const csrf = token ?? await getCSRFToken();
-      await request<void>('/auth/logout', {
-        method: 'POST',
-        csrfToken: csrf,
-      });
-      // Only clear local credentials after the backend confirms logout.
-      clearCSRFToken();
-      initializationFlight = null;
+      const finishLogout = () => {
+        clearCSRFToken();
+        initializationFlight = null;
+      };
+
+      try {
+        let csrf = token ?? await getCSRFToken();
+        try {
+          await request<void>('/auth/logout', {
+            method: 'POST',
+            csrfToken: csrf,
+            cache: 'no-store',
+          });
+        } catch (error) {
+          if (!isCSRFRejected(error)) throw error;
+
+          // The server may have rotated the CSRF token in another request.
+          // Fetch the current token and retry logout once.
+          clearCSRFToken();
+          csrf = await getCSRFToken();
+          await request<void>('/auth/logout', {
+            method: 'POST',
+            csrfToken: csrf,
+            cache: 'no-store',
+          });
+        }
+      } catch (error) {
+        if (isUnauthorized(error)) {
+          // An expired or already-revoked session is already logged out on
+          // the server. Authentication middleware also clears its cookie.
+          finishLogout();
+          return;
+        }
+        throw error;
+      }
+
+      finishLogout();
     },
 
     clearCSRFToken,

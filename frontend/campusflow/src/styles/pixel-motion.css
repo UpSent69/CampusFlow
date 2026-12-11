@@ -56,13 +56,6 @@
   background: var(--pixel-strip);
 }
 
-@media (hover: hover) and (pointer: fine) {
-  :where(a[href]:not(.skip-link, .brand, [data-pixel-card-link]), button:not(:disabled), summary, [data-pixel-card]):hover::after {
-    opacity: .8;
-    transform: scaleX(1);
-  }
-}
-
 :where(a[href]:not(.skip-link, .brand, [data-pixel-card-link]), button:not(:disabled), summary, [data-pixel-card]):active::after {
   opacity: 1;
   transform: scaleX(.55);

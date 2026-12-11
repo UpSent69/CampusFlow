@@ -219,13 +219,13 @@ function DrumScene({ events, grid }: { events: PublicEvent[]; grid: boolean }) {
         </div>
         <div className={styles.readoutActions}>
           <div className={styles.pager}>
-            <button type="button" onClick={() => step(-1)} disabled={count < 2} aria-label="Предыдущее событие"><ArrowLeft size={17} aria-hidden="true" /></button>
+            <button type="button" className={styles.pagerButton} onClick={() => step(-1)} disabled={count < 2} aria-label="Предыдущее событие"><ArrowLeft size={17} aria-hidden="true" /></button>
             <div className={styles.position}>
               <span className={styles.progress} aria-hidden="true"
                 style={{ '--tick': `${count > 1 ? active / (count - 1) * 100 : 0}%` } as CSSProperties} />
               <span aria-label={`${active + 1} из ${count}`}>{digits.format(active + 1)} / {digits.format(count)}</span>
             </div>
-            <button type="button" onClick={() => step(1)} disabled={count < 2} aria-label="Следующее событие"><ArrowRight size={17} aria-hidden="true" /></button>
+            <button type="button" className={styles.pagerButton} onClick={() => step(1)} disabled={count < 2} aria-label="Следующее событие"><ArrowRight size={17} aria-hidden="true" /></button>
           </div>
           <button className={styles.action} type="button" onClick={() => setPreview(selected)}>О событии <ArrowUpRight size={15} aria-hidden="true" /></button>
         </div>

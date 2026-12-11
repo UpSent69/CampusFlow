@@ -86,6 +86,18 @@ export type AdminOrganizerInvite = {
 export type CreatedAdminOrganizerInvite = { invite: AdminOrganizerInvite; token: string }
 export type OrganizerInvitePreview = { organizationId: string; organizationName: string; expiresAt: string }
 export type OrganizerInvitePayload = { inviteToken: string; fullName: string; email: string; password: string }
+export type VKAccountStatus = {
+  linked: boolean
+  profileUrl?: string
+  pending: boolean
+  pendingProfileUrl?: string
+  pendingExpiresAt?: string
+}
+export type VKAccountVerification = {
+  profileUrl: string
+  verificationWord: string
+  expiresAt: string
+}
 
 let csrfToken: string | null = null
 let csrfFlight: Promise<string> | null = null
@@ -311,7 +323,20 @@ function mapHistory(items: { id: string; toStatus: string; comment: string | nul
 
 export type EventReview = { rating: number; advantages: string; disadvantages: string; wishes: string }
 
-type ReviewReport = { sentiment: string; themes: string[]; summary: string; issues: string[] }
+export type ReviewRatingCount = { rating: number; count: number }
+export type ReviewStatistics = {
+  totalReviews: number
+  eventCount: number
+  averageRating: number
+  ratingDistribution: ReviewRatingCount[]
+}
+export type ReviewReport = {
+  sentiment: string
+  themes: string[]
+  summary: string
+  issues: string[]
+  statistics?: ReviewStatistics
+}
 
 export const api = {
   async downloadCertificate(id: string): Promise<void> {
@@ -339,6 +364,11 @@ export const api = {
   async generateReviewReport(id: string): Promise<ReviewReport> {
     const response = await request<ReviewReport>(`/events/${encodeURIComponent(id)}/review-report`, { method: 'POST', csrf: true })
     if (!response?.data) fail(502, 'invalid_response', 'Сервер не вернул отчёт.')
+    return response.data
+  },
+  async generateAllReviewsReport(): Promise<ReviewReport> {
+    const response = await request<ReviewReport>('/admin/reviews/report', { method: 'POST', csrf: true })
+    if (!response?.data) fail(502, 'invalid_response', 'Сервер не вернул общую статистику отзывов.')
     return response.data
   },
   async me(signal?: AbortSignal): Promise<User | null> {
@@ -429,6 +459,24 @@ export const api = {
     const response = await request<BackendEvent>('/events/' + encodeURIComponent(id), { signal })
     if (!response?.data) fail(404, 'not_found', 'Мероприятие не найдено.')
     return mapEvent(response.data)
+  },
+
+  async vkAccountStatus(signal?: AbortSignal): Promise<VKAccountStatus> {
+    const response = await request<VKAccountStatus>('/me/vk-account', { signal })
+    if (!response?.data) fail(502, 'invalid_response', 'Сервер не вернул статус привязки ВКонтакте.')
+    return response.data
+  },
+
+  async startVKAccountLink(profileUrl: string): Promise<VKAccountVerification> {
+    const response = await request<VKAccountVerification>('/me/vk-account', {
+      method: 'POST', body: { profileUrl: profileUrl.trim() }, csrf: true,
+    })
+    if (!response?.data?.verificationWord) fail(502, 'invalid_response', 'Сервер не вернул проверочное слово.')
+    return response.data
+  },
+
+  async unlinkVKAccount(): Promise<void> {
+    await request<{ unlinked: boolean }>('/me/vk-account', { method: 'DELETE', csrf: true })
   },
 
   async registrations(signal?: AbortSignal): Promise<RegistrationView[]> {

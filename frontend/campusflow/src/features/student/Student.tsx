@@ -4,8 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { boardPath } from '../../app/paths'
 import { invalidateActivity, privateKey, publicKey, sessionKey, useRegistrations, useSession } from '../../app/data'
 import { Button, CategoryBadge, ConfirmDialog, EmptyState, ErrorState, EventMeta, Field, Loading, Notice, PageHeading, fieldAria, usePageTitle } from '../../components/ui'
-import { PixelTiles } from '../../components/PixelTiles'
-import { formatDate } from '../../domain/dates'
+import { formatDate, formatTime } from '../../domain/dates'
 import { canConfirmAttendance, eventPhase, registrationMatchesView } from '../../domain/event-phase'
 import { DomainError, type RegistrationView, type User } from '../../domain/model'
 import { profileInput } from '../../domain/validation'
@@ -13,7 +12,7 @@ import { api, fieldsOf, messageOf } from '../../lib/api'
 import { updateStudentProfile } from './student-profile-api'
 import { Poster } from '../events/Poster'
 import styles from './student.module.css'
-import { mockMode } from '../../lib/config'
+import { mockMode, vkBotUrl } from '../../lib/config'
 
 function RegistrationRow({ item, cancel, markAttendance, attendancePending }: { item: RegistrationView; cancel?: () => void; markAttendance?: () => void; attendancePending?: boolean }) {
   const [showQR, setShowQR] = useState(false)
@@ -24,7 +23,6 @@ function RegistrationRow({ item, cancel, markAttendance, attendancePending }: { 
   const canShowQR = !mockMode && item.status === 'active'
   const canDownloadCertificate = canShowQR && Boolean(item.qrAttendedAt) && phase === 'completed'
   return <li className={styles.registration}>
-    <PixelTiles mode="scroll" />
     <div className={styles.rowCopy}>
       <div className="row">
         <CategoryBadge category={item.event.category} />
@@ -77,7 +75,7 @@ export function StudentHome() {
         <section className="stack-compact" aria-labelledby="next-event">
           <h2 id="next-event">Ближайшее событие</h2>
           {next ? <article className={styles.nextEvent}>
-            <Poster cover={next.event.cover} sizes="(max-width: 580px) 90vw, 290px" />
+            <Poster cover={next.event.cover} className={styles.nextPoster} sizes="(max-width: 580px) 90vw, 290px" />
             <div className="stack-compact">
               <CategoryBadge category={next.event.category} />
               <h3>{next.event.title}</h3>
@@ -95,8 +93,8 @@ export function StudentHome() {
 const tabs = [
   { id: 'upcoming', label: 'Предстоящие' },
   { id: 'current', label: 'Текущие' },
-  { id: 'past', label: 'История записей' },
   { id: 'attendance', label: 'Посещения' },
+  { id: 'past', label: 'Прошедшие мероприятия' },
   { id: 'cancelled', label: 'Отменённые' },
 ] as const
 
@@ -137,7 +135,7 @@ export function StudentRegistrations() {
 
   return <>
     <PageHeading title="Мои события" subtitle="Записи на мероприятия и подтверждённые посещения." />
-    <div className="stack">
+    <div className={`stack ${styles.registrations}`}>
       <div className={styles.tabs} role="group" aria-label="Список моих событий">
         {tabs.map((tab) => <Button key={tab.id} variant={view === tab.id ? 'primary' : 'secondary'}
           aria-pressed={view === tab.id} onClick={() => setParams(tab.id === 'upcoming' ? {} : { view: tab.id }, { preventScrollReset: true })}>
@@ -240,11 +238,101 @@ function ProfileForm({ user }: { user: User }) {
     </>}
   </section>
 }
+function VKAccountSection({ userId }: { userId: string }) {
+  const queryClient = useQueryClient()
+  const [profileUrl, setProfileUrl] = useState('')
+  const [verification, setVerification] = useState<Awaited<ReturnType<typeof api.startVKAccountLink>>>()
+  const [copyNotice, setCopyNotice] = useState('')
+  const queryKey = [...privateKey, userId, 'vk-account']
+  const status = useQuery({
+    queryKey,
+    queryFn: ({ signal }) => api.vkAccountStatus(signal),
+  })
+  const start = useMutation({
+    mutationFn: (value: string) => api.startVKAccountLink(value),
+    onSuccess: async (value) => {
+      setVerification(value)
+      setProfileUrl(value.profileUrl)
+      setCopyNotice('')
+      await queryClient.invalidateQueries({ queryKey })
+    },
+  })
+  const unlink = useMutation({
+    mutationFn: () => api.unlinkVKAccount(),
+    onSuccess: async () => {
+      setVerification(undefined)
+      setProfileUrl('')
+      setCopyNotice('')
+      await queryClient.invalidateQueries({ queryKey })
+    },
+  })
+
+  async function copyWord() {
+    if (!verification) return
+    try {
+      await navigator.clipboard.writeText(verification.verificationWord)
+      setCopyNotice('Проверочное слово скопировано.')
+    } catch {
+      setCopyNotice('Не удалось скопировать. Выделите слово и скопируйте его вручную.')
+    }
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    start.mutate(profileUrl)
+  }
+
+  return <section className="card stack" aria-labelledby="vk-link-heading">
+    <div className="stack-compact">
+      <h2 id="vk-link-heading">Привязка ВКонтакте</h2>
+      <p className="muted">После подтверждения бот будет отправлять сюда персональные QR-коды всех ваших активных записей.</p>
+    </div>
+    {status.isPending ? <Loading /> : status.isError
+      ? <ErrorState error={status.error} retry={() => void status.refetch()} />
+      : status.data?.linked
+        ? <Notice tone="success">ВКонтакте привязан: <a href={status.data.profileUrl} target="_blank" rel="noreferrer">{status.data.profileUrl}</a></Notice>
+        : <Notice>Аккаунт ВКонтакте пока не привязан.</Notice>}
+    {status.data?.pending && !verification && <Notice>
+      Для этой ссылки уже создано проверочное слово. После перезагрузки страницы оно не показывается повторно — создайте новое слово ниже.
+    </Notice>}
+    <form className="form" onSubmit={submit}>
+      <Field id="vk-profile-url" label="Ссылка на ваш профиль ВКонтакте">
+        <input id="vk-profile-url" name="vkProfileUrl" className="control" type="url"
+          placeholder="https://vk.com/id123456" autoComplete="url" required maxLength={512}
+          value={profileUrl} onChange={(event) => setProfileUrl(event.target.value)} />
+      </Field>
+      {start.isError && <Notice tone="danger">{messageOf(start.error)}</Notice>}
+      <Button type="submit" disabled={start.isPending || !profileUrl.trim()}>
+        {start.isPending ? 'Проверяем профиль…' : 'Сохранить ссылку и получить слово'}
+      </Button>
+    </form>
+    {verification && <div className="stack-compact" aria-live="polite">
+      <Notice tone="success">Профиль найден. Проверочное слово действует до {formatDate(verification.expiresAt, 'fullDate')} в {formatTime(verification.expiresAt)}.</Notice>
+      <div className="card stack-compact">
+        <span className="small muted">Отправьте боту это слово отдельным сообщением</span>
+        <strong className="title-large" style={{ overflowWrap: 'anywhere' }}>{verification.verificationWord}</strong>
+        <Button variant="secondary" onClick={() => void copyWord()}>Скопировать проверочное слово</Button>
+        {copyNotice && <p className="small muted">{copyNotice}</p>}
+      </div>
+      {vkBotUrl
+        ? <p><a className="text-link" href={vkBotUrl} target="_blank" rel="noreferrer">Открыть бота CAMPUS во ВКонтакте</a></p>
+        : <p className="small muted">Откройте раздел «Бот в ВК» в боковом меню кабинета.</p>}
+      <p className="small muted">Нажмите «Начать», если раньше не писали боту, затем отправьте проверочное слово без дополнительного текста. После подтверждения бот пришлёт QR-коды ваших активных записей.</p>
+    </div>}
+    {status.data?.linked && <div className="form-actions">
+      <Button variant="danger" disabled={unlink.isPending} onClick={() => unlink.mutate()}>
+        {unlink.isPending ? 'Отвязываем…' : 'Отвязать ВКонтакте'}
+      </Button>
+      {unlink.isError && <Notice tone="danger">{messageOf(unlink.error)}</Notice>}
+    </div>}
+  </section>
+}
+
 export function StudentProfile() {
   usePageTitle('Профиль', true)
   const { data: user } = useSession()
   return <>
     <PageHeading title="Профиль" subtitle={mockMode ? 'Данные вашего демонстрационного аккаунта.' : 'Данные учётной записи CAMPUS.'} />
-    {user ? <ProfileForm key={user.id} user={user} /> : <Loading />}
+    {user ? <><ProfileForm key={user.id} user={user} />{!mockMode && <VKAccountSection userId={user.id} />}</> : <Loading />}
   </>
 }

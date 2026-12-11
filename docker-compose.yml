@@ -16,9 +16,6 @@ x-backend-environment: &backend-environment
   DB_MAX_CONN_LIFETIME: 1h
   DB_MAX_CONN_IDLE_TIME: 30m
   MIGRATIONS_DIR: /app/migrations
-  DASHSCOPE_API_KEY: ${DASHSCOPE_API_KEY:-}
-  QWEN_BASE_URL: ${QWEN_BASE_URL:-}
-  QWEN_MODEL: ${QWEN_MODEL:-qwen-plus}
   FRONTEND_ORIGINS: ${FRONTEND_ORIGINS:-http://localhost:8081}
   PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
   TRUSTED_PROXIES: ${TRUSTED_PROXIES:-172.30.240.254/32}
@@ -37,7 +34,7 @@ services:
     networks:
       - campus
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-campus_app} -d ${DB_NAME:-campus}"]
       interval: 5s
       timeout: 5s
       retries: 12
@@ -57,12 +54,52 @@ services:
       - campus
     restart: "no"
 
+  # Ollama hosts the Qwen model on the private Compose network only.
+  qwen:
+    image: ollama/ollama:0.40.21
+    environment:
+      OLLAMA_HOST: 0.0.0.0:11434
+      OLLAMA_NO_CLOUD: "1"
+      OLLAMA_CONTEXT_LENGTH: "8192"
+      OLLAMA_KEEP_ALIVE: 10m
+      OLLAMA_LOAD_TIMEOUT: 10m
+      OLLAMA_MAX_LOADED_MODELS: "1"
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_MAX_QUEUE: "16"
+    volumes:
+      - campus_qwen_models:/root/.ollama
+    expose:
+      - "11434"
+    networks:
+      - campus
+    healthcheck:
+      test: ["CMD-SHELL", "OLLAMA_HOST=127.0.0.1:11434 ollama list >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    restart: unless-stopped
+
+  # Pulls the configured model into qwen's persistent volume on first startup.
+  qwen-model-init:
+    image: ollama/ollama:0.40.21
+    environment:
+      OLLAMA_HOST: http://qwen:11434
+    command: ["pull", "${LOCAL_QWEN_MODEL:-qwen2.5:1.5b}"]
+    depends_on:
+      qwen:
+        condition: service_healthy
+    networks:
+      - campus
+    restart: on-failure
+
   backend:
     build:
       context: ./backend
       dockerfile: Dockerfile
     environment:
       <<: *backend-environment
+      QWEN_MODEL: ${LOCAL_QWEN_MODEL:-qwen2.5:1.5b}
       VK_TOKEN: ${VK_TOKEN:-}
       VK_GROUP_ID: ${VK_GROUP_ID:-}
       CAMPUS_PUBLIC_URL: ${CAMPUS_PUBLIC_URL:-}
@@ -72,6 +109,8 @@ services:
       db:
         condition: service_healthy
       migrate:
+        condition: service_completed_successfully
+      qwen-model-init:
         condition: service_completed_successfully
     networks:
       - campus
@@ -109,6 +148,7 @@ services:
 
 volumes:
   campus_postgres_data:
+  campus_qwen_models:
 
 networks:
   campus:

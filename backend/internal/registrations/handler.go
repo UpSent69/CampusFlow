@@ -2,6 +2,7 @@ package registrations
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -13,8 +14,17 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
+type QRNotifier interface {
+	SendRegistrationQR(ctx context.Context, studentID, eventID string, png []byte) error
+}
+
 type Handler struct {
-	service *Service
+	service    *Service
+	qrNotifier QRNotifier
+}
+
+func (h *Handler) SetQRNotifier(notifier QRNotifier) {
+	h.qrNotifier = notifier
 }
 
 func NewHandler(service *Service) (*Handler, error) {
@@ -81,6 +91,7 @@ func (h *Handler) register(w http.ResponseWriter, r *http.Request) {
 		events.WriteError(w, r, err)
 		return
 	}
+	h.notifyRegistrationQR(r, eventID, principal.ID)
 	events.WriteJSON(w, http.StatusCreated, map[string]any{"data": toRegistrationDTO(item)})
 }
 

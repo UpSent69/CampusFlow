@@ -1,6 +1,7 @@
 package registrations
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/Quantum103/Hacss/backend/internal/auth"
 	"github.com/Quantum103/Hacss/backend/internal/events"
@@ -17,6 +19,35 @@ import (
 )
 
 const qrPath = "/api/v1/attendance/qr"
+
+func (h *Handler) notifyRegistrationQR(r *http.Request, eventID, studentID string) {
+	if h.qrNotifier == nil {
+		return
+	}
+	token, err := h.service.QRToken(r.Context(), eventID, studentID)
+	if err != nil {
+		slog.ErrorContext(r.Context(), "could not create VK registration QR token", "error", err)
+		return
+	}
+	link, err := attendanceQRURL(r, token)
+	if err != nil {
+		slog.ErrorContext(r.Context(), "could not create public VK registration QR URL", "error", err)
+		return
+	}
+	png, err := qrcode.Encode(link, qrcode.Medium, 320)
+	if err != nil {
+		slog.ErrorContext(r.Context(), "could not render VK registration QR image", "error", err)
+		return
+	}
+	notifier := h.qrNotifier
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 50*time.Second)
+		defer cancel()
+		if err := notifier.SendRegistrationQR(ctx, studentID, eventID, png); err != nil {
+			slog.Error("could not deliver registration QR to linked VK account", "error", err)
+		}
+	}()
+}
 
 func (h *Handler) registrationQR(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
@@ -51,7 +82,11 @@ func attendanceQRURL(r *http.Request, token string) (string, error) {
 	if r.TLS != nil {
 		origin.Scheme = "https"
 	}
-	if override := strings.TrimSpace(os.Getenv("PUBLIC_BASE_URL")); override != "" {
+	override := strings.TrimSpace(os.Getenv("PUBLIC_BASE_URL"))
+	if override == "" {
+		override = strings.TrimSpace(os.Getenv("CAMPUS_PUBLIC_URL"))
+	}
+	if override != "" {
 		parsed, err := url.Parse(override)
 		if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Hostname() == "" ||
 			parsed.User != nil || (parsed.Path != "" && parsed.Path != "/") || parsed.RawQuery != "" || parsed.Fragment != "" {

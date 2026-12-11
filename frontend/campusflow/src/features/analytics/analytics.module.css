@@ -3,9 +3,9 @@
 .periodForm :global(.field) { flex: 0 1 min(100%, 155px); }
 .periodForm > :global(.field:nth-child(3)) { flex-basis: 184px; }
 .periodError { flex-basis: 100%; }
-.metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(126px, 100%), 1fr)); gap: 1px; border: 1px solid var(--border); background: var(--border); border-radius: 12px; overflow: clip; }
-.metrics > div { background: var(--surface); display: flex; flex-direction: column; justify-content: space-between; gap: 7px; padding: 13px clamp(8px, 1.5vw, 16px); min-width: 0; }
-.metrics > div:nth-child(4) { background: var(--tint); color: var(--brand); }
+.metrics { composes: soft-panel from global; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(126px, 100%), 1fr)); gap: 1px; border: 1px solid transparent; border-radius: 12px; }
+.metrics > div { display: flex; flex-direction: column; justify-content: space-between; gap: 7px; padding: 13px clamp(8px, 1.5vw, 16px); min-width: 0; }
+.metrics > div:nth-child(4) { color: var(--brand); }
 .metrics dt { font-size: .88rem; font-weight: 550; line-height: 1.28; overflow-wrap: anywhere; }
 .metrics dd { font-size: clamp(1.55rem, 3.1vw, 2.45rem); letter-spacing: -.06em; font-weight: 740; line-height: 1; font-variant-numeric: tabular-nums; }
 .metrics dd.noValue { font-size: 1rem; line-height: 1.15; letter-spacing: 0; }

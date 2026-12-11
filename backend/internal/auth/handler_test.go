@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -338,5 +339,68 @@ func TestPatchMeReturnsConflictForDuplicateEmail(t *testing.T) {
 	h.Authentication(h.RequireRoles(RoleStudent)(h.RequireCSRF(http.HandlerFunc(h.updateMe)))).ServeHTTP(rec, req)
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("duplicate email must return 409, got %d: %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestLogoutAllowsSameOriginBehindTrustedTLSProxy(t *testing.T) {
+	base := &fakeRepository{session: SessionRecord{
+		SessionID: "session-proxy",
+		User:      User{ID: "u", Role: RoleAdmin},
+	}}
+	repo := &logoutTestRepository{fakeRepository: base}
+	expected := sha256.Sum256([]byte("correct-csrf-token"))
+	repo.csrfHash = expected[:]
+
+	service, err := NewService(repo, testHasher{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, proxyNetwork, err := net.ParseCIDR("172.30.240.254/32")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := NewHandler(service, config.SecurityConfig{
+		AllowedOrigins:    []string{"http://localhost:5173"},
+		TrustedProxies:    []*net.IPNet{proxyNetwork},
+		SessionCookieName: "campus_session",
+	})
+
+	req := httptest.NewRequest(http.MethodPost, "http://backend:8080/api/v1/auth/logout", nil)
+	req.Host = "campus.example.edu"
+	req.RemoteAddr = "172.30.240.254:43210"
+	req.AddCookie(&http.Cookie{Name: "campus_session", Value: "session-token"})
+	req.Header.Set("Origin", "https://campus.example.edu")
+	req.Header.Set("X-Forwarded-Proto", "https")
+	req.Header.Set("X-CSRF-Token", "correct-csrf-token")
+
+	rec := httptest.NewRecorder()
+	h.Authentication(h.RequireCSRF(http.HandlerFunc(h.logout))).ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusNoContent || !repo.revoked {
+		t.Fatalf("same-origin logout behind trusted proxy failed: status=%d revoked=%v body=%s", rec.Code, repo.revoked, rec.Body.String())
+	}
+	cookies := rec.Result().Cookies()
+	if len(cookies) != 1 || cookies[0].Name != "campus_session" ||
+		cookies[0].Value != "" || cookies[0].MaxAge != -1 {
+		t.Fatalf("same-origin logout did not clear the session cookie: %+v", cookies)
+	}
+}
+
+func TestAuthRejectsSpoofedForwardedProtoFromUntrustedRemote(t *testing.T) {
+	h, _ := testHTTPHandler(t)
+	_, proxyNetwork, err := net.ParseCIDR("172.30.240.254/32")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.trustedProxies = []*net.IPNet{proxyNetwork}
+
+	req := httptest.NewRequest(http.MethodPost, "http://backend:8080/api/v1/auth/logout", nil)
+	req.Host = "campus.example.edu"
+	req.RemoteAddr = "203.0.113.15:43210"
+	req.Header.Set("Origin", "https://campus.example.edu")
+	req.Header.Set("X-Forwarded-Proto", "https")
+
+	if h.originAllowed(req) {
+		t.Fatal("an untrusted remote must not use X-Forwarded-Proto to bypass origin validation")
 	}
 }
