@@ -49,6 +49,7 @@ type MigrationsConfig struct{ Directory string }
 type SecurityConfig struct {
 	AllowedOrigins    []string
 	TrustedProxies    []*net.IPNet
+	ClientIPProxyKey  string
 	SessionCookieName string
 	SecureCookies     bool
 }
@@ -145,6 +146,10 @@ func loadEnv(get lookupEnv) (Config, error) {
 	cfg.Security.TrustedProxies, err = trustedProxyNetworks(get)
 	if err != nil {
 		return Config{}, err
+	}
+	cfg.Security.ClientIPProxyKey = strings.TrimSpace(getOrDefault(get, "AUTH_CLIENT_IP_PROXY_KEY", ""))
+	if key := cfg.Security.ClientIPProxyKey; key != "" && len(key) < 32 {
+		return Config{}, fmt.Errorf("AUTH_CLIENT_IP_PROXY_KEY must contain at least 32 characters")
 	}
 	cfg.Security.SecureCookies = cfg.Environment == "production"
 	if cfg.Security.SecureCookies {

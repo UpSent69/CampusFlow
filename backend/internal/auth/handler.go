@@ -1,6 +1,9 @@
 package auth
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -8,6 +11,7 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -18,12 +22,13 @@ import (
 )
 
 type Handler struct {
-	service        *Service
-	cookieName     string
-	secureCookies  bool
-	allowed        map[string]struct{}
-	trustedProxies []*net.IPNet
-	limiter        *RateLimiter
+	service          *Service
+	cookieName       string
+	secureCookies    bool
+	allowed          map[string]struct{}
+	trustedProxies   []*net.IPNet
+	clientIPProxyKey string
+	limiter          *RateLimiter
 }
 
 func NewHandler(service *Service, security config.SecurityConfig) *Handler {
@@ -37,7 +42,11 @@ func NewHandler(service *Service, security config.SecurityConfig) *Handler {
 	if cookieName == "" {
 		cookieName = "campus_session"
 	}
-	return &Handler{service: service, cookieName: cookieName, secureCookies: security.SecureCookies, allowed: allowed, trustedProxies: security.TrustedProxies, limiter: NewRateLimiter(20000)}
+	return &Handler{
+		service: service, cookieName: cookieName, secureCookies: security.SecureCookies,
+		allowed: allowed, trustedProxies: security.TrustedProxies,
+		clientIPProxyKey: security.ClientIPProxyKey, limiter: NewRateLimiter(20000),
+	}
 }
 
 func (h *Handler) MountRoutes(r chi.Router) {
@@ -227,13 +236,44 @@ func (h *Handler) logout(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) allowRequest(w http.ResponseWriter, r *http.Request, action string, limit int, window time.Duration) bool {
-	if h.limiter.Allow(action+":"+remoteAddress(r, h.trustedProxies), limit, window) {
+	address := authenticatedClientIP(r, h.clientIPProxyKey, time.Now())
+	if address == "" {
+		address = remoteAddress(r, h.trustedProxies)
+	}
+	if h.limiter.Allow(action+":"+address, limit, window) {
 		return true
 	}
 	w.Header().Set("Retry-After", fmt.Sprintf("%d", int(window.Seconds())))
 	writeAuthError(w, r, http.StatusTooManyRequests, "rate_limited", "Too many authentication attempts. Try again later.", nil)
 	return false
 }
+
+func authenticatedClientIP(r *http.Request, key string, now time.Time) string {
+	if key == "" {
+		return ""
+	}
+	address := r.Header.Get("X-CampusFlow-Client-IP")
+	ip := net.ParseIP(address)
+	if ip == nil {
+		return ""
+	}
+	timestamp := r.Header.Get("X-CampusFlow-Client-Time")
+	seconds, err := strconv.ParseInt(timestamp, 10, 64)
+	if err != nil || seconds < now.Unix()-180 || seconds > now.Unix()+30 {
+		return ""
+	}
+	signature, err := hex.DecodeString(r.Header.Get("X-CampusFlow-Client-Signature"))
+	if err != nil {
+		return ""
+	}
+	mac := hmac.New(sha256.New, []byte(key))
+	_, _ = io.WriteString(mac, timestamp+"\n"+address+"\n"+r.Method+"\n"+r.URL.EscapedPath())
+	if hmac.Equal(signature, mac.Sum(nil)) {
+		return ip.String()
+	}
+	return ""
+}
+
 func remoteAddress(r *http.Request, trusted []*net.IPNet) string {
 	peer, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {

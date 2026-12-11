@@ -1,6 +1,9 @@
 package auth
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"net"
 	"net/http/httptest"
@@ -8,6 +11,31 @@ import (
 	"testing"
 	"time"
 )
+
+func TestRateLimitClientIPRequiresFreshProxySignature(t *testing.T) {
+	const key = "a-test-key-for-the-campusflow-edge"
+	const path = "/api/v1/auth/login"
+	now := time.Unix(1_800_000_000, 0)
+	req := httptest.NewRequest("POST", path, nil)
+	req.Header.Set("X-CampusFlow-Client-IP", "192.0.2.1")
+	req.Header.Set("X-CampusFlow-Client-Time", "1800000000")
+	if got := authenticatedClientIP(req, key, now); got != "" {
+		t.Fatalf("unsigned address accepted: %s", got)
+	}
+	mac := hmac.New(sha256.New, []byte(key))
+	mac.Write([]byte("1800000000\n192.0.2.1\nPOST\n" + path))
+	req.Header.Set("X-CampusFlow-Client-Signature", hex.EncodeToString(mac.Sum(nil)))
+	if got := authenticatedClientIP(req, key, now); got != "192.0.2.1" {
+		t.Fatalf("signed address rejected: %q", got)
+	}
+	if got := authenticatedClientIP(req, key, now.Add(4*time.Minute)); got != "" {
+		t.Fatalf("expired address accepted: %s", got)
+	}
+	req.Header.Set("X-CampusFlow-Client-IP", "192.0.2.2")
+	if got := authenticatedClientIP(req, key, now); got != "" {
+		t.Fatalf("modified address accepted: %s", got)
+	}
+}
 
 func TestRateLimiterAllowsOnlyConfiguredAttempts(t *testing.T) {
 	limiter := NewRateLimiter(10)
