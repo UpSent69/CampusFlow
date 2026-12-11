@@ -13,7 +13,7 @@ import styles from './auth.module.css'
 
 const liveDemoIdentifiers: Record<Role, string> = {
   ...demoAccounts,
-  curator: 'Елена Смирнова (демо)',
+  curator: 'curator@campusflow.test',
   organizer: 'organizer@campusflow.test',
 }
 

@@ -92,8 +92,9 @@ func (r *PostgresRepository) UpdateStudentProfile(ctx context.Context, userID, f
 
 func (r *PostgresRepository) FindUserByEmail(ctx context.Context, email string) (UserRecord, error) {
 	var record UserRecord
+	// The public demo curator has a known login address. Other curators sign in by name.
 	query := "SELECT id::text,email,full_name,student_group,student_group_id::text,organization_id::text,role,created_at,password_hash " +
-		"FROM users WHERE lower(email)=lower($1) AND role <> 'curator'"
+		"FROM users WHERE lower(email)=lower($1) AND (role <> 'curator' OR lower(email)='curator@campusflow.test')"
 	err := r.pool.QueryRow(ctx, query, email).Scan(
 		&record.ID, &record.Email, &record.FullName, &record.Group, &record.GroupID, &record.OrganizationID,
 		&record.Role, &record.CreatedAt, &record.PasswordHash,
