@@ -205,12 +205,14 @@ export function Board() {
       </div>
       <div className={styles.filterBar}>
         <div className={styles.categoryFilters} aria-label="Категории мероприятий" role="group">
-          <button type="button" aria-pressed={!category} onClick={() => change({ category: undefined, page: undefined })}>Все категории</button>
+          <button type="button" className={styles.categoryButton} aria-pressed={!category} onClick={() => change({ category: undefined, page: undefined })}>Все категории</button>
           {categoryKeys.map((key) => <button key={key} type="button" aria-pressed={category === key}
-            className={styles[categories[key].color]} onClick={() => change({ category: key, page: undefined })}>{categories[key].plural}</button>)}
+            className={`${styles.categoryButton} ${styles[categories[key].color]}`} onClick={() => change({ category: key, page: undefined })}>
+            <span className={styles.categoryDot} aria-hidden="true" />{categories[key].plural}
+          </button>)}
         </div>
         <div className={styles.filterSelects}>
-          <label className={styles.dateSelect}>
+          <label className={styles.filterSelect}>
             <CalendarDays size={17} aria-hidden="true" />
             <span className="sr-only">Период афиши</span>
             <select className="control" value={when} onChange={(event) => change({
@@ -221,7 +223,7 @@ export function Board() {
               <option value="week">На этой неделе</option><option value="range">Свой диапазон</option>
             </select>
           </label>
-          <label className={styles.dateSelect}>
+          <label className={styles.filterSelect}>
             <span className="sr-only">Тип мероприятий</span>
             <select className="control" value={scope} onChange={(event) => change({
               scope: event.target.value === 'upcoming' ? undefined : event.target.value, page: undefined,
@@ -229,7 +231,7 @@ export function Board() {
               <option value="upcoming">Будущие мероприятия</option><option value="past">Прошедшие мероприятия</option>
             </select>
           </label>
-          <label className="field">
+          <label className={`field ${styles.filterSelect}`}>
             <span className="sr-only">Сортировка событий</span>
             <select className="control" value={sort} onChange={(event) =>
               change({ sort: event.target.value === 'soon' ? undefined : event.target.value, page: undefined })}>

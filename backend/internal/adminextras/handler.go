@@ -34,6 +34,8 @@ func (h *Handler) MountRoutes(r chi.Router, authHandler *auth.Handler) {
 	r.Group(func(admin chi.Router) {
 		admin.Use(authHandler.Authentication)
 		admin.Use(authHandler.RequireRoles(auth.RoleAdmin))
+		admin.Post("/admin/reviews/report",
+			authHandler.RequireCSRF(http.HandlerFunc(h.qwenAllReviews)).ServeHTTP)
 		admin.Put("/admin/events/{eventID}/registrations/{registrationID}/attendance",
 			authHandler.RequireCSRF(http.HandlerFunc(h.updateAttendance)).ServeHTTP)
 		admin.Post("/admin/ai/recommendations",

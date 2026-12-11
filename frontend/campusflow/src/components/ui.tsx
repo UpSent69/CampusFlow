@@ -57,7 +57,7 @@ export function ErrorState({ error, retry }: { error: unknown; retry?: () => voi
 }
 
 export function CategoryBadge({ category }: { category: Category }) {
-  return <span className={`badge badge--${categories[category].color}`}>{categories[category].label}</span>
+  return <span className={`badge badge--${categories[category].color} badge--category`}>{categories[category].label}</span>
 }
 
 export function EventMeta({ date, end, location, full = false }: { date: string; end?: string; location: string; full?: boolean }) {

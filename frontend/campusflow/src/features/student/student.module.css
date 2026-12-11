@@ -2,14 +2,21 @@
 .studentStats > div { background: var(--tint); color: var(--ink); padding: 15px clamp(13px, 2.4vw, 23px); border-radius: 9px; }
 .studentStats dt { font-size: .9rem; font-weight: 570; }
 .studentStats dd { font-size: clamp(1.7rem, 3vw, 2.55rem); letter-spacing: -.05em; font-weight: 750; line-height: 1.15; margin-top: 5px; font-variant-numeric: tabular-nums; }
-.nextEvent { display: grid; grid-template-columns: minmax(190px, 300px) minmax(0, 1fr); background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: clip; }
-.nextEvent > div:first-child { min-height: 145px; }
+.nextEvent { composes: soft-panel from global; display: grid; grid-template-columns: minmax(190px, 300px) minmax(0, 1fr); border: 1px solid transparent; border-radius: 12px; overflow: clip; }
+.nextEvent .nextPoster {
+  min-height: 145px;
+  mask-image: linear-gradient(90deg, transparent, #000 9px, #000 calc(100% - 9px), transparent),
+    linear-gradient(transparent, #000 9px, #000 calc(100% - 9px), transparent);
+  mask-composite: intersect;
+}
 .nextEvent > div:last-child { padding: clamp(12px, 2.8vw, 24px); align-content: center; }
+.registrations { --pixel-strip: none; }
 .tabs { display: flex; flex-wrap: wrap; gap: 7px; }
 .registrationList { display: grid; gap: 10px; padding: 0; list-style: none; }
-.registration { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); padding: 14px clamp(12px, 2vw, 20px); }
+.registration { composes: soft-panel from global; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px; border: 1px solid transparent; border-radius: 10px; padding: 14px clamp(12px, 2vw, 20px); }
 .rowCopy { display: grid; gap: 7px; min-width: 0; }
-.rowCopy a { color: var(--ink); }
+.rowCopy a { color: var(--ink); text-decoration: none; }
+.rowCopy a:hover { color: var(--brand); }
 .attendanceQR { display: block; width: min(320px, 100%); height: auto; margin: 12px auto 0; border-radius: 6px; }
 .profile { max-width: 550px; }
 .profileGroup { display: grid; gap: 2px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }

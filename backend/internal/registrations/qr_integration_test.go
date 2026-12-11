@@ -68,7 +68,8 @@ func TestRegistrationQRAndCertificate(t *testing.T) {
 		router.ServeHTTP(result, req)
 		return result
 	}
-	t.Setenv("PUBLIC_BASE_URL", "https://campus.example.test")
+	t.Setenv("PUBLIC_BASE_URL", "")
+	t.Setenv("CAMPUS_PUBLIC_URL", "https://campus.example.test")
 	base := "/api/v1/events/" + event + "/registrations/me"
 	qrPath := "/api/v1/attendance/qr"
 	confirmPath := qrPath + "/confirm"

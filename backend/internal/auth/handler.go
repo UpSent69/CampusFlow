@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Quantum103/Hacss/backend/internal/config"
+	"github.com/Quantum103/Hacss/backend/internal/requestsecurity"
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 )
@@ -270,8 +271,10 @@ func (h *Handler) originAllowed(r *http.Request) bool {
 	if origin == "" {
 		return false
 	}
-	_, ok := h.allowed[origin]
-	return ok
+	if _, ok := h.allowed[origin]; ok {
+		return true
+	}
+	return requestsecurity.IsSameOriginRequest(r, origin, h.trustedProxies)
 }
 
 func (h *Handler) setSessionCookie(w http.ResponseWriter, token string) {

@@ -1,11 +1,14 @@
 package vkbot
 
 import (
+	"bytes"
 	"context"
+	"hash/crc32"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -72,6 +75,86 @@ func (t *transport) call(ctx context.Context, method string, params url.Values, 
 		return &transportError{method: method}
 	}
 	return nil
+}
+
+
+func (t *transport) sendPhoto(ctx context.Context, peerID int64, caption string, png []byte, deduplicationKey string) error {
+	if peerID <= 0 || len(png) == 0 {
+		return &transportError{method: "messages.send photo"}
+	}
+	var uploadServer struct {
+		UploadURL string `json:"upload_url"`
+	}
+	if err := t.call(ctx, "photos.getMessagesUploadServer",
+		url.Values{"peer_id": {strconv.FormatInt(peerID, 10)}}, &uploadServer); err != nil {
+		return err
+	}
+	uploadURL, err := url.Parse(uploadServer.UploadURL)
+	if err != nil || uploadURL.Scheme != "https" || uploadURL.Hostname() == "" || uploadURL.User != nil {
+		return &transportError{method: "photos.getMessagesUploadServer"}
+	}
+
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	file, err := writer.CreateFormFile("photo", "campus-registration-qr.png")
+	if err != nil {
+		return &transportError{method: "photo upload"}
+	}
+	if _, err := file.Write(png); err != nil {
+		return &transportError{method: "photo upload"}
+	}
+	if err := writer.Close(); err != nil {
+		return &transportError{method: "photo upload"}
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, uploadURL.String(), &body)
+	if err != nil {
+		return &transportError{method: "photo upload"}
+	}
+	request.Header.Set("Content-Type", writer.FormDataContentType())
+	response, err := t.client.Do(request)
+	if err != nil {
+		return &transportError{method: "photo upload"}
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return &transportError{method: "photo upload", status: response.StatusCode}
+	}
+	var uploaded struct {
+		Photo  string `json:"photo"`
+		Server int    `json:"server"`
+		Hash   string `json:"hash"`
+	}
+	if err := json.NewDecoder(io.LimitReader(response.Body, 2<<20)).Decode(&uploaded); err != nil ||
+		uploaded.Photo == "" || uploaded.Server <= 0 || uploaded.Hash == "" {
+		return &transportError{method: "photo upload"}
+	}
+
+	var saved []struct {
+		OwnerID   int64  `json:"owner_id"`
+		ID        int64  `json:"id"`
+		AccessKey string `json:"access_key"`
+	}
+	if err := t.call(ctx, "photos.saveMessagesPhoto", url.Values{
+		"photo": {uploaded.Photo},
+		"server": {strconv.Itoa(uploaded.Server)},
+		"hash":  {uploaded.Hash},
+	}, &saved); err != nil {
+		return err
+	}
+	if len(saved) == 0 || saved[0].OwnerID == 0 || saved[0].ID <= 0 {
+		return &transportError{method: "photos.saveMessagesPhoto"}
+	}
+	attachment := fmt.Sprintf("photo%d_%d", saved[0].OwnerID, saved[0].ID)
+	if saved[0].AccessKey != "" {
+		attachment += "_" + saved[0].AccessKey
+	}
+	randomID := (crc32.ChecksumIEEE([]byte(deduplicationKey)) & 0x7ffffffe) + 1
+	return t.call(ctx, "messages.send", url.Values{
+		"peer_id":    {strconv.FormatInt(peerID, 10)},
+		"message":    {caption},
+		"attachment": {attachment},
+		"random_id":  {strconv.FormatUint(uint64(randomID), 10)},
+	}, nil)
 }
 
 func (t *transport) decode(req *http.Request, method string, target any) error {

@@ -68,9 +68,8 @@
 .nav > :nth-child(2), .nav > :nth-child(4) { margin-top: 21px; }
 .nav a, .nav button, .footer a { color: var(--secondary); text-shadow: 0 1px 5px #07070e; }
 .nav > :is(a, button):hover, .footer a:hover { color: var(--ink); }
-.nav > :is(a, button):where(:hover, :focus-visible):not(.brand), .footer a:hover { text-decoration: underline; text-underline-offset: .3em; }
 .nav .brand { --brand-width: 144px; padding-block: 0; }
-.viewSwitch { background: none; border: 0; text-transform: inherit; }
+.viewSwitch { composes: soft-button from global; border: 0; border-radius: 6px; text-transform: inherit; }
 .viewSwitch[aria-pressed='true'] { color: var(--accent); }
 .viewSwitch:disabled { opacity: .58; }
 
@@ -156,6 +155,7 @@
 
 .emblemRow { display: grid; place-items: center; height: clamp(48px, 7.8svh, 80px); }
 .emblemButton {
+  composes: soft-button from global;
   width: 50px;
   height: 50px;
   display: grid;
@@ -163,7 +163,6 @@
   padding: 0;
   border: 0;
   border-radius: 8px;
-  background: transparent;
   perspective: 130px;
 }
 
@@ -240,19 +239,19 @@
 .eventCategory::before { content: ''; display: inline-block; width: 5px; height: 5px; margin-right: 7px; background: currentColor; vertical-align: .13em; }
 .readoutActions { display: flex; align-items: center; gap: 11px; }
 .pager { display: flex; align-items: center; gap: 4px; }
-.pager button {
+.pagerButton {
+  composes: soft-button from global;
   display: grid;
   place-items: center;
   width: 44px;
   height: 44px;
   padding: 0;
-  background: transparent;
   border: 1px solid transparent;
   border-radius: 6px;
 }
 
-.pager button:not(:disabled):hover { border-color: #d8d0f334; background: #beb2ec14; }
-.pager button:disabled { opacity: .38; }
+.pagerButton:not(:disabled):hover { --button-background: var(--button-hover-fill); }
+.pagerButton:disabled { opacity: .38; }
 .position { display: grid; gap: 5px; min-width: 68px; text-align: center; color: var(--secondary); font-size: 10px; white-space: nowrap; }
 .progress { position: relative; height: 1px; background: #9893ac88; }
 .progress::after {
@@ -273,15 +272,15 @@
   min-height: 44px;
   gap: 8px;
   padding: 0 12px;
-  border: 1px solid #b4c9d85d;
+  border: 1px solid transparent;
   border-radius: 5px;
-  background: #141622;
   color: var(--ink);
   font-size: 11px;
   white-space: nowrap;
 }
 
-.action:hover, .close:hover { border-color: var(--accent); background: #27243a; }
+.action { composes: soft-button from global; }
+.action:hover, .close:hover, .viewSwitch:hover:not(:disabled), .emblemButton:hover { --button-background: var(--button-hover-fill); }
 .action svg { color: var(--accent); }
 .footer {
   position: relative;
@@ -340,7 +339,7 @@
 }
 
 .dialog::backdrop { background: #07070edc; }
-.close { display: flex; width: max-content; margin: 0 0 16px auto; }
+.close { composes: soft-button from global; display: flex; width: max-content; margin: 0 0 16px auto; }
 .dialogLayout { display: grid; align-items: center; gap: clamp(20px, 5vw, 70px); grid-template-columns: 1fr 1.22fr; }
 .dialogMedia { position: relative; isolation: isolate; overflow: hidden; height: min(56dvh, 500px); border-radius: 7px; }
 .dialogPoster { height: 100%; background: var(--canvas); }

@@ -2,11 +2,11 @@
 .boardHead { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 14px 28px; margin-bottom: clamp(18px, 2.5vw, 2.125rem); }
 .boardHead h1 { font-size: clamp(2.35rem, 5.45vw, 5.18rem); letter-spacing: -.065em; }
 .heroSearch {
+  composes: soft-panel from global;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 44px;
   align-items: center;
-  background: var(--surface);
-  border: 1px solid var(--border-strong);
+  border: 1px solid transparent;
   border-radius: 9px;
   width: min(100%, 22.25rem);
 }
@@ -26,12 +26,13 @@
 .sensor { background: #30595a; }
 .portfolio { background: #40336b; }
 .featured {
+  composes: soft-panel from global;
+  --panel-fill: var(--surface-raised);
   display: grid;
   grid-template-columns: minmax(0, 1.94fr) minmax(280px, 1fr);
   min-height: clamp(20.3rem, 32vw, 29rem);
-  border: 1px solid var(--border);
+  border: 1px solid transparent;
   border-radius: 14px;
-  background: var(--surface);
   overflow: clip;
 }
 .featuredPoster { align-items: end; min-height: 100%; background: var(--canvas); }
@@ -48,7 +49,7 @@
 .posterCopy { z-index: 2; display: grid; justify-items: start; gap: 14px; padding: clamp(19px, 4vw, 54px); color: #fff; }
 .posterLabel { color: #e2e8ff; font-size: .88rem; font-weight: 580; }
 .posterCopy h2 { font-size: clamp(2.8rem, 6.35vw, 6.75rem); line-height: .96; letter-spacing: -.068em; max-width: 11ch; }
-.featuredInfo { display: grid; align-content: center; justify-items: start; gap: clamp(14px, 2.1vw, 22px); padding: clamp(17px, 3.2vw, 40px); background: var(--surface-raised); }
+.featuredInfo { display: grid; align-content: center; justify-items: start; gap: clamp(14px, 2.1vw, 22px); padding: clamp(17px, 3.2vw, 40px); }
 .featuredLabels { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center; }
 .featuredLabel { color: var(--brand); font-size: .95rem; font-weight: 650; }
 .featuredInfo :global(.event-meta) { display: grid; gap: 8px; font-weight: 550; }
@@ -59,33 +60,34 @@
 .browseHead { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 9px; margin-bottom: 13px; }
 .browseHead h2 { font-size: clamp(1.6rem, 3vw, 2.65rem); }
 .browseHead p { margin-top: 4px; }
-.viewSwitch { display: inline-flex; gap: 2px; padding: 2px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+.viewSwitch { display: inline-flex; gap: 2px; padding: 3px; }
 .viewSwitch button { min-height: 39px; min-width: 42px; }
-.viewSwitch button[aria-pressed="true"] { color: var(--brand); background: var(--tint); }
+.viewSwitch button[aria-pressed="true"] { --button-background: var(--button-hover-fill); color: var(--brand); }
 .filterBar { display: flex; flex-wrap: wrap; gap: 9px 16px; align-items: start; justify-content: space-between; }
 .categoryFilters, .filterSelects { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
-.categoryFilters button {
+.categoryButton {
+  composes: soft-button from global;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 7px;
   min-height: 44px;
   padding: 7px 11px;
-  background: var(--surface);
-  border: 1px solid var(--border-strong);
+  border: 1px solid transparent;
   color: var(--ink);
   border-radius: 7px;
   font-size: .91rem;
   font-weight: 570;
 }
-.categoryFilters button:not(:first-child)::before { content: ""; height: 7px; width: 7px; border-radius: 50%; background: var(--chip); }
+.categoryDot { flex: 0 0 7px; height: 7px; border-radius: 50%; background: var(--chip); }
 .green { --chip: var(--green); }.orange { --chip: var(--orange); }.blue { --chip: var(--blue); }.violet { --chip: var(--violet); }
-.categoryFilters button[aria-pressed="true"] { border-color: var(--brand); box-shadow: inset 0 0 0 1px var(--brand); background: var(--tint); color: var(--brand); }
-.categoryFilters button:hover { border-color: var(--brand); }
-.dateSelect { position: relative; }
-.dateSelect svg { position: absolute; z-index: 1; inset: 13px auto auto 10px; color: var(--brand); pointer-events: none; }
-.dateSelect select { padding-inline-start: 34px; }
-.filterSelects select { font-size: .88rem; }
+.categoryButton[aria-pressed="true"] { --button-background: var(--button-hover-fill); color: var(--brand); }
+.categoryButton:hover { --button-background: var(--button-hover-fill); }
+.filterSelect { composes: soft-button from global; border-radius: 7px; }
+.filterSelect:hover { --button-background: var(--button-hover-fill); }
+.filterSelect svg { position: absolute; z-index: 1; inset: 13px auto auto 10px; color: var(--brand); pointer-events: none; }
+.filterSelect select { background-color: transparent; border-color: transparent; font-size: .88rem; }
+.filterSelect:has(> svg) select { padding-inline-start: 34px; }
 .customDates { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-top: 12px; }
 .customDates > div { flex-basis: 100%; }
 .resultsMeta { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 43px; }
@@ -93,15 +95,15 @@
 .resultsMeta :global(.button) { min-height: 40px; padding-inline: 0; }
 .eventsGrid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: clamp(12px, 2.1vw, 23px); }
 .eventCard {
+  composes: soft-panel from global;
   position: relative;
-  background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid transparent;
   border-radius: var(--radius);
   min-width: 0;
 }
 .eventCardLink { text-decoration: none; color: var(--ink); }
 .eventCardLink::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius); }
-.eventCard:hover .eventCardLink { text-decoration: underline; text-decoration-color: var(--brand); text-underline-offset: .15em; }
+.eventCard:hover .eventCardLink { color: var(--brand); }
 .eventCardLink:focus-visible::after { outline: 2px solid var(--brand); outline-offset: 3px; }
 .cardPoster { aspect-ratio: 1.83; border-radius: calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0 0; }
 .cardCopy { display: grid; align-content: start; gap: 9px; padding: 14px clamp(12px, 2vw, 19px) 18px; }
@@ -121,7 +123,8 @@
 .agendaDay ul { list-style: none; padding: 0; }
 .agendaDay li { display: grid; grid-template-columns: minmax(3.2rem, auto) minmax(0, 1fr) auto; gap: 12px 16px; align-items: center; padding-block: 12px; }
 .agendaDay li + li { border-top: 1px solid var(--border); }
-.agendaDay a { font-weight: 650; }
+.agendaDay a { font-weight: 650; text-decoration: none; }
+.agendaDay a:hover { color: var(--ink); }
 
 .details { padding-block: clamp(20px, 3.8vw, 48px) clamp(44px, 6vw, 85px); }
 .back { display: inline-flex; align-items: center; min-height: 40px; margin-bottom: 10px; font-size: .91rem; font-weight: 620; }
@@ -133,7 +136,7 @@
 .detailPoster img { object-fit: contain; }
 .detailDescription { display: grid; gap: 9px; }
 .detailDescription p { max-width: 70ch; white-space: pre-line; }
-.signupCard { min-width: 0; display: grid; gap: 17px; padding: clamp(14px, 2.7vw, 26px); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.signupCard { composes: soft-panel from global; min-width: 0; display: grid; gap: 17px; padding: clamp(14px, 2.7vw, 26px); border: 1px solid transparent; border-radius: var(--radius); }
 .signupCard dt { color: var(--muted); font-size: .86rem; }
 .signupCard dd { margin-top: 3px; font-weight: 590; }
 

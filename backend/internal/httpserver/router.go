@@ -2,6 +2,7 @@ package httpserver
 
 import (
 	"log/slog"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -13,8 +14,10 @@ import (
 	"github.com/Quantum103/Hacss/backend/internal/events"
 	"github.com/Quantum103/Hacss/backend/internal/moderation"
 	"github.com/Quantum103/Hacss/backend/internal/registrations"
+	"github.com/Quantum103/Hacss/backend/internal/requestsecurity"
 	"github.com/Quantum103/Hacss/backend/internal/studentactivity"
 	"github.com/Quantum103/Hacss/backend/internal/studentdetails"
+	"github.com/Quantum103/Hacss/backend/internal/vkbot"
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 )
@@ -24,6 +27,7 @@ const APIPrefix = "/api/v1"
 type RouterOptions struct {
 	DemoLogin              bool
 	AllowedOrigins         []string
+	TrustedProxies         []*net.IPNet
 	AuthHandler            *auth.Handler
 	EventsHandler          *events.Handler
 	ModerationHandler      *moderation.Handler
@@ -33,6 +37,7 @@ type RouterOptions struct {
 	AdminExtrasHandler     *adminextras.Handler
 	StudentDetailsHandler  *studentdetails.Handler
 	StudentActivityHandler *studentactivity.Handler
+	VKHandler              *vkbot.Bot
 }
 
 func NewRouter(logger *slog.Logger, db pinger, readinessTimeout time.Duration, options ...RouterOptions) http.Handler {
@@ -44,7 +49,7 @@ func NewRouter(logger *slog.Logger, db pinger, readinessTimeout time.Duration, o
 	r.Use(middleware.RequestID)
 	r.Use(requestLogger(logger))
 	r.Use(recoverer(logger))
-	r.Use(corsMiddleware(cfg.AllowedOrigins))
+	r.Use(corsMiddleware(cfg.AllowedOrigins, cfg.TrustedProxies))
 	r.Get("/health/live", liveHandler)
 	r.Get("/health/ready", readyHandler(db, readinessTimeout))
 
@@ -85,6 +90,9 @@ func NewRouter(logger *slog.Logger, db pinger, readinessTimeout time.Duration, o
 	if cfg.StudentActivityHandler != nil {
 		cfg.StudentActivityHandler.MountRoutes(api, cfg.AuthHandler)
 	}
+	if cfg.VKHandler != nil {
+		cfg.VKHandler.MountRoutes(api, cfg.AuthHandler)
+	}
 	r.Mount(APIPrefix, api)
 	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, http.StatusNotFound, "not_found", "The requested resource was not found.", nil)
@@ -95,7 +103,7 @@ func NewRouter(logger *slog.Logger, db pinger, readinessTimeout time.Duration, o
 	return r
 }
 
-func corsMiddleware(origins []string) func(http.Handler) http.Handler {
+func corsMiddleware(origins []string, trustedProxies []*net.IPNet) func(http.Handler) http.Handler {
 	allowed := make(map[string]struct{}, len(origins))
 	for _, origin := range origins {
 		if origin != "*" {
@@ -110,7 +118,7 @@ func corsMiddleware(origins []string) func(http.Handler) http.Handler {
 			}
 			origin := r.Header.Get("Origin")
 			if origin != "" {
-				if _, ok := allowed[origin]; !ok {
+				if _, ok := allowed[origin]; !ok && !requestsecurity.IsSameOriginRequest(r, origin, trustedProxies) {
 					writeError(w, r, http.StatusForbidden, "csrf_failed", "The request origin is not allowed.", nil)
 					return
 				}

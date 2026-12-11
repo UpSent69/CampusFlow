@@ -119,6 +119,12 @@ func run() error {
 		return fmt.Errorf("initialize registrations handler: %w", err)
 	}
 
+	var vkBot *vkbot.Bot
+	if cfg.VK.Token != "" {
+		vkBot = vkbot.New(cfg.VK, eventService, logger, pool.Raw())
+		registrationHandler.SetQRNotifier(vkBot)
+	}
+
 	administrationRepository, err := administration.NewPostgresRepository(pool.Raw())
 	if err != nil {
 		return fmt.Errorf("initialize administration repository: %w", err)
@@ -156,21 +162,30 @@ func run() error {
 	}
 
 	address := net.JoinHostPort(cfg.HTTP.Host, strconv.Itoa(cfg.HTTP.Port))
+	var handler http.Handler = httpserver.NewRouter(logger, pool, cfg.Database.ConnectTimeout, httpserver.RouterOptions{
+		DemoLogin:              cfg.Environment == "development",
+		AllowedOrigins:         cfg.Security.AllowedOrigins,
+		TrustedProxies:         cfg.Security.TrustedProxies,
+		AuthHandler:            authHandler,
+		EventsHandler:          eventHandler,
+		ModerationHandler:      moderationHandler,
+		RegistrationsHandler:   registrationHandler,
+		AdministrationHandler:  administrationHandler,
+		CuratorHandler:         curatorHandler,
+		AdminExtrasHandler:     adminExtrasHandler,
+		StudentDetailsHandler:  studentDetailsHandler,
+		StudentActivityHandler: studentActivityHandler,
+		VKHandler:              vkBot,
+	})
+	if frontendDir := os.Getenv("FRONTEND_DIR"); frontendDir != "" {
+		handler, err = httpserver.WithFrontend(handler, os.DirFS(frontendDir))
+		if err != nil {
+			return fmt.Errorf("initialize frontend: %w", err)
+		}
+	}
 	server := &http.Server{
-		Addr: address,
-		Handler: httpserver.NewRouter(logger, pool, cfg.Database.ConnectTimeout, httpserver.RouterOptions{
-			DemoLogin:              cfg.Environment == "development",
-			AllowedOrigins:         cfg.Security.AllowedOrigins,
-			AuthHandler:            authHandler,
-			EventsHandler:          eventHandler,
-			ModerationHandler:      moderationHandler,
-			RegistrationsHandler:   registrationHandler,
-			AdministrationHandler:  administrationHandler,
-			CuratorHandler:         curatorHandler,
-			AdminExtrasHandler:     adminExtrasHandler,
-			StudentDetailsHandler:  studentDetailsHandler,
-			StudentActivityHandler: studentActivityHandler,
-		}),
+		Addr:              address,
+		Handler:           handler,
 		ReadHeaderTimeout: cfg.HTTP.ReadTimeout,
 		ReadTimeout:       cfg.HTTP.ReadTimeout,
 		WriteTimeout:      cfg.HTTP.WriteTimeout,
@@ -178,10 +193,10 @@ func run() error {
 	}
 
 	serverErrors := make(chan error, 1)
-	if cfg.VK.Token != "" {
+	if vkBot != nil {
 		botCtx, cancelBot := context.WithCancel(ctx)
 		defer cancelBot()
-		go vkbot.New(cfg.VK, eventService, logger).Run(botCtx)
+		go vkBot.Run(botCtx)
 	}
 	go func() {
 		logger.Info("HTTP server started", "address", address, "environment", cfg.Environment)

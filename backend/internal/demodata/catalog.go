@@ -5,6 +5,26 @@ import (
 	"time"
 )
 
+func certificateEvents(now time.Time) [2]eventSpec {
+	afternoon := time.Date(now.Year(), now.Month(), now.Day(), 15, 0, 0, 0, now.Location())
+	workshop := afternoon.AddDate(0, 0, -2)
+	photowalk := afternoon.AddDate(0, 0, -3)
+	return [2]eventSpec{
+		{
+			id: "d3000000-0000-4000-8000-000000000301", title: "Мастерская цифрового плаката",
+			description: "Студенты собрали плакаты для афиши колледжа и обсудили их на общем просмотре.",
+			category:    "educational", location: "Медиатека", posterKey: "print",
+			startsAt: workshop, endsAt: workshop.Add(90 * time.Minute), status: "approved",
+		},
+		{
+			id: "d3000000-0000-4000-8000-000000000302", title: "Фотопрогулка «Свет и отражения»",
+			description: "Участники сняли серию кадров на территории колледжа и разобрали работу со светом.",
+			category:    "cultural", location: "Двор колледжа", posterKey: "night-photo",
+			startsAt: photowalk, endsAt: photowalk.Add(90 * time.Minute), status: "approved",
+		},
+	}
+}
+
 func catalogEvents(now time.Time) []eventSpec {
 	type catalogEntry struct {
 		title, description, category, location, poster string
